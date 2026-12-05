@@ -6,7 +6,7 @@ local InsertService = game:GetService("InsertService")
 local player = Players.LocalPlayer
 if not player then return end
 
-local tab = shared.CreateTab("Overdrive FE", "")
+local tab = shared.CreateTab("Larp", "/Toolboxhubbot/Larp/refs/heads/main/IMG_2459")
 local bodySection = tab:AddSection("Avatar Cosmetics", "HEADLESS / KORBLOX / FACE")
 local auraSection = tab:AddSection("Auras & Effects", "VISUAL EFFECTS")
 local accessorySection = tab:AddSection("Accessory Changer", "ADD CATALOG ACCESSORIES")
@@ -229,7 +229,7 @@ local function setAura(char, kind)
     end
     emitter.Parent = root
     local light = Instance.new("PointLight")
-    light.Name = "AW_FE_Aura_Light"
+    light.Name = "FE_Aura_Light"
     light.Range, light.Brightness = 10, 1.2
     light.Color = kind == "Fire" and Color3.fromRGB(255,130,40)
         or kind == "Lightning" and Color3.fromRGB(120,220,255)
@@ -261,7 +261,7 @@ end
 
 local function addAccessory(char, id)
     if not char or not char.Parent then return end
-    local tag = "FE_Acc" .. tostring(id)
+    local tag = "FE_Acc_" .. tostring(id)
     if char:FindFirstChild(tag, true) then return end
     local asset = loadAsset(id)
     if not asset then warn("[AppleWare FE] Could not load catalog item " .. tostring(id)); return end
