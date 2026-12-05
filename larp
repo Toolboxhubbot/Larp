@@ -304,28 +304,29 @@ local function addAccessory(char, id)
         end
     end
     if not attached then
-        clone.Parent = char
-        local targetPart = char:FindFirstChild("Head") or char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso")
-        if not targetPart or not targetPart:IsA("BasePart") then clone:Destroy(); return end
-        local targetAttachment, handleAttachment
-        for _, attachment in ipairs(targetPart:GetChildren()) do
-            if attachment:IsA("Attachment") then
-                local match = handle:FindFirstChild(attachment.Name)
-                if match and match:IsA("Attachment") then
-                    targetAttachment, handleAttachment = attachment, match
+        -- Find the matching attachment anywhere on the avatar, not just the head.
+        -- If the asset has no matching attachment, skip it instead of placing it at the body origin.
+        local targetPart, targetAttachment, handleAttachment
+        for _, candidate in ipairs(char:GetDescendants()) do
+            if candidate:IsA("Attachment") and candidate.Parent and candidate.Parent:IsA("BasePart") then
+                local matching = handle:FindFirstChild(candidate.Name, true)
+                if matching and matching:IsA("Attachment") then
+                    targetPart = candidate.Parent
+                    targetAttachment = candidate
+                    handleAttachment = matching
                     break
                 end
             end
         end
+        if not (targetPart and targetAttachment and handleAttachment) then
+            clone:Destroy()
+            return
+        end
+        clone.Parent = char
         local weld = Instance.new("Weld")
         weld.Name, weld.Part0, weld.Part1 = "Larp_CosmeticWeld", targetPart, handle
-        if targetAttachment and handleAttachment then
-            weld.C0 = targetAttachment.CFrame
-            weld.C1 = handleAttachment.CFrame
-        else
-            weld.C0 = CFrame.new()
-            weld.C1 = CFrame.new()
-        end
+        weld.C0 = targetAttachment.CFrame
+        weld.C1 = handleAttachment.CFrame
         weld.Parent = handle
     end
 end
@@ -366,9 +367,13 @@ local function toggleKorblox(on)
 end
 
 local function addToggle(section, name, callback)
-    local control = section:AddToggle(name, callback)
-    table.insert(toggleControls, control)
-    return control
+    local record = {enabled=false, control=nil}
+    record.control = section:AddToggle(name, function(on)
+        record.enabled = on == true
+        callback(record.enabled)
+    end)
+    table.insert(toggleControls, record)
+    return record.control
 end
 
 addToggle(bodySection, "Headless", function(on) toggleHeadless(on) end)
@@ -404,11 +409,16 @@ for _, entry in ipairs(accessoryIds) do
     end)
 end
 
-utilitySection:AddButton("Reset Cosmetics to Normal", function()
-    -- Switch every visible toggle off; callbacks perform their own cleanup.
-    for _, control in ipairs(toggleControls) do
-        if control and control.Set then pcall(function() control:Set(false) end) end
+utilitySection:AddButton("Turn Everything Off", function()
+    -- AddToggle returns a closure, not a controller table. Calling it flips an
+    -- enabled toggle off and invokes its callback so the UI and feature stay in sync.
+    for _, record in ipairs(toggleControls) do
+        if record.enabled and type(record.control) == "function" then
+            pcall(record.control)
+        end
     end
+
+    -- Defensive cleanup in case a feature was partially applied before a toggle changed.
     local char = getCharacter()
     state.headless, state.korblox, state.face, state.clearFace = false, false, false, false
     state.aura, state.material = nil, nil
@@ -419,10 +429,18 @@ utilitySection:AddButton("Reset Cosmetics to Normal", function()
         setClearFace(char, false)
         clearAura(char)
         setMaterial(char, nil)
-        for id in pairs(state.accessories) do removeAccessory(char, id) end
+        for _, obj in ipairs(char:GetDescendants()) do
+            if obj.Name:sub(1, #"Larp_Acc_") == "Larp_Acc_" then
+                local accessory = obj
+                if accessory:IsA("Accessory") or accessory:IsA("Model") or accessory:IsA("Folder") then
+                    accessory:Destroy()
+                end
+            end
+        end
     end
     state.accessories = {}
-    notify("Larp cosmetics reset to normal")
+    for _, record in ipairs(toggleControls) do record.enabled = false end
+    notify("All Larp toggles are now off")
 end)
 
 if characterConnection then characterConnection:Disconnect() end
