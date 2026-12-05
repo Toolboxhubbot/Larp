@@ -11,8 +11,8 @@ if not shared then
 end
 
 -- Create Tab & Section
-local flingTab = shared.CreateTab("Fling UI", "/axioriasolver/testplugin/refs/heads/main/icon")
-local flingSection = flingTab:AddSection("Fling")
+local flingTab = shared.CreateTab("Fling ", "/axioriasolver/testplugin/refs/heads/main/icon")
+local flingSection = flingTab:AddSection("Fling uwu")
 
 -- State & Config
 local State = {
@@ -124,6 +124,7 @@ local function GetSheriff()
     return nil
 end
 
+-- Core Fling Engine (0.5 Stud Prediction)
 local function ExecuteFling(targetPlr)
     if not targetPlr or targetPlr == LP or not IsAlive(targetPlr) then return false end
     if not IsAlive(LP) then return false end
@@ -286,8 +287,12 @@ local function StartFlingAll(isLoop)
 
         isFlingAllRunning = false
     end)
+end
 
-flingSection:AddLabel("Fling")
+-- ==========================================
+-- OVERDRIVE H UI ELEMENTS
+-- ==========================================
+flingSection:AddLabel("Fling uwu")
 
 flingSection:AddTextBox("Target Username", function(text)
     State.targetInput = text or ""
