@@ -13,7 +13,7 @@ end
 
 -- Create Tab & Section
 local flingTab = shared.CreateTab("Fling UI", "/axioriasolver/testplugin/refs/heads/main/icon")
-local flingSection = flingTab:AddSection("Fling UI", "0.5 STUD PREDICTION")
+local flingSection = flingTab:AddSection("Fling uwu")
 
 -- State & Config
 local State = {
@@ -21,8 +21,8 @@ local State = {
     selectedDropdownPlayer = nil,
     loopFlingTarget = false,
     loopFlingAll = false,
-    flingDuration = 1.6,
-    predictionStuds = 0.5,
+    flingDuration = 2.6,
+    predictionStuds = 0.2,
     isFlinging = false
 }
 
