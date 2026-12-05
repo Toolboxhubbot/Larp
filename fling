@@ -1,0 +1,368 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local LP = Players.LocalPlayer
+local shared = odh_shared_plugins
+
+if not shared then
+    warn("[Fling UI] odh_shared_plugins not found. Make sure Overdrive H is loaded first.")
+    return
+end
+
+-- Create Tab & Section
+local flingTab = shared.CreateTab("Fling UI", "/axioriasolver/testplugin/refs/heads/main/icon")
+local flingSection = flingTab:AddSection("Fling UI", "0.5 STUD PREDICTION")
+
+-- State & Config
+local State = {
+    targetInput = "",
+    selectedDropdownPlayer = nil,
+    loopFlingTarget = false,
+    loopFlingAll = false,
+    flingDuration = 1.6,
+    predictionStuds = 0.5,
+    isFlinging = false
+}
+
+local activeResets = {}
+
+-- Helpers
+local function IsAlive(plr)
+    if not plr or not plr.Parent then return false end
+    local char = plr.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    return hum and hum.Health > 0 and hrp ~= nil
+end
+
+local function FindPlayerByQuery(query)
+    if not query or query == "" then return nil end
+    local q = string.lower(query:gsub("^%s*(.-)%s*$", "%1"))
+    if q == "" then return nil end
+
+    -- Exact match first
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LP then
+            if string.lower(p.Name) == q or string.lower(p.DisplayName) == q then
+                return p
+            end
+        end
+    end
+
+    -- Partial match second
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LP then
+            if string.find(string.lower(p.Name), q, 1, true) or string.find(string.lower(p.DisplayName), q, 1, true) then
+                return p
+            end
+        end
+    end
+
+    return nil
+end
+
+local function ResolveTarget()
+    if State.targetInput and State.targetInput:gsub("%s+", "") ~= "" then
+        return FindPlayerByQuery(State.targetInput)
+    end
+    if State.selectedDropdownPlayer and IsAlive(State.selectedDropdownPlayer) then
+        return State.selectedDropdownPlayer
+    end
+    return nil
+end
+
+local function GetPlayerRole(plr)
+    if not plr or not plr.Parent then return "Innocent" end
+    local ch = plr.Character
+    local bp = plr:FindFirstChildOfClass("Backpack")
+
+    for _, attr in ipairs({"Role", "role", "RoleName", "Murderer", "IsMurderer", "Sheriff", "IsSheriff", "Hero", "IsHero"}) do
+        local val = plr:GetAttribute(attr)
+        if val ~= nil then
+            if type(val) == "boolean" and val then
+                if string.find(attr, "Murder") then return "Murderer" end
+                if string.find(attr, "Sheriff") then return "Sheriff" end
+                if string.find(attr, "Hero") then return "Hero" end
+            elseif type(val) == "string" and val ~= "" then
+                return val
+            end
+        end
+    end
+
+    if (ch and ch:FindFirstChild("Knife")) or (bp and bp:FindFirstChild("Knife")) then
+        return "Murderer"
+    end
+
+    for _, gunName in ipairs({"Gun", "Revolver", "Pistol"}) do
+        if (ch and ch:FindFirstChild(gunName)) or (bp and bp:FindFirstChild(gunName)) then
+            return "Sheriff"
+        end
+    end
+
+    return "Innocent"
+end
+
+local function GetMurderer()
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LP and IsAlive(p) and string.lower(GetPlayerRole(p)) == "murderer" then
+            return p
+        end
+    end
+    return nil
+end
+
+local function GetSheriff()
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LP and IsAlive(p) then
+            local r = string.lower(GetPlayerRole(p))
+            if r == "sheriff" or r == "hero" then
+                return p
+            end
+        end
+    end
+    return nil
+end
+
+-- Core Fling Engine (0.5 Stud Prediction)
+local function ExecuteFling(targetPlr)
+    if not targetPlr or targetPlr == LP or not IsAlive(targetPlr) then return false end
+    if not IsAlive(LP) then return false end
+    if activeResets[targetPlr.UserId] and (tick() - activeResets[targetPlr.UserId] < State.flingDuration) then
+        return false
+    end
+
+    local char = LP.Character
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    local tChar = targetPlr.Character
+    local tHrp = tChar and tChar:FindFirstChild("HumanoidRootPart")
+    local tHead = tChar and tChar:FindFirstChild("Head")
+
+    if not (hum and hrp and tHrp) then return false end
+
+    State.isFlinging = true
+    activeResets[targetPlr.UserId] = tick()
+
+    local savedCFrame = hrp.CFrame
+    local oldFallenHeight = Workspace.FallenPartsDestroyHeight
+    Workspace.FallenPartsDestroyHeight = -100000
+
+    hum.PlatformStand = true
+
+    local bv = Instance.new("BodyVelocity")
+    bv.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+    bv.Velocity = Vector3.new(0, -50000, 0)
+    bv.Parent = hrp
+
+    local bg = Instance.new("BodyGyro")
+    bg.MaxTorque = Vector3.new(math.huge, math.huge, math.huge)
+    bg.P = 1000000
+    bg.CFrame = hrp.CFrame
+    bg.Parent = hrp
+
+    local startTime = tick()
+    local cleaned = false
+    local hbConn
+
+    local function Cleanup()
+        if cleaned then return end
+        cleaned = true
+        if hbConn then hbConn:Disconnect() end
+
+        pcall(function()
+            Workspace.FallenPartsDestroyHeight = oldFallenHeight
+            if bv and bv.Parent then bv:Destroy() end
+            if bg and bg.Parent then bg:Destroy() end
+
+            if hum and hum.Parent then
+                hum.PlatformStand = false
+                for _, track in ipairs(hum:GetPlayingAnimationTracks()) do
+                    track:Stop()
+                end
+                hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+            end
+
+            if hrp and hrp.Parent then
+                hrp.AssemblyLinearVelocity = Vector3.zero
+                hrp.AssemblyAngularVelocity = Vector3.zero
+                hrp.CFrame = savedCFrame
+            end
+
+            if char and char.Parent then
+                for _, part in ipairs(char:GetDescendants()) do
+                    if part:IsA("BasePart") then
+                        part.CanCollide = true
+                    end
+                end
+            end
+        end)
+
+        activeResets[targetPlr.UserId] = nil
+        State.isFlinging = false
+    end
+
+    hbConn = RunService.Heartbeat:Connect(function()
+        if (tick() - startTime > State.flingDuration) or not IsAlive(targetPlr) or not IsAlive(LP) then
+            Cleanup()
+            return
+        end
+
+        for _, part in ipairs(char:GetDescendants()) do
+            if part:IsA("BasePart") then
+                part.CanCollide = false
+            end
+        end
+
+        local targetPos = (tHead and tHead.Position or tHrp.Position)
+        local tVel = tHrp.AssemblyLinearVelocity
+        local moveDir = tVel.Magnitude > 0.05 and tVel.Unit or Vector3.zero
+        local predictedPos = targetPos + (moveDir * State.predictionStuds) - Vector3.new(0, 0.4, 0)
+
+        hrp.CFrame = CFrame.new(predictedPos) * CFrame.Angles(math.pi / 2, 0, 0)
+        hrp.AssemblyLinearVelocity = Vector3.new(0, -50000, 0)
+        hrp.AssemblyAngularVelocity = Vector3.new(8500, 8500, 8500)
+
+        local dir = tHrp.Position - hrp.Position
+        if dir.Magnitude > 0.01 then
+            bv.Velocity = dir.Unit * 50000
+        end
+        bg.CFrame = hrp.CFrame
+    end)
+
+    while not cleaned and (tick() - startTime < State.flingDuration + 0.3) do
+        task.wait(0.05)
+    end
+    Cleanup()
+    return true
+end
+
+-- Loop Fling Target
+local isLoopTargetRunning = false
+local function StartLoopFlingTarget()
+    if isLoopTargetRunning then return end
+    isLoopTargetRunning = true
+
+    task.spawn(function()
+        while State.loopFlingTarget do
+            local target = ResolveTarget()
+            if target and IsAlive(target) and IsAlive(LP) then
+                ExecuteFling(target)
+                task.wait(0.15)
+            else
+                task.wait(0.25)
+            end
+        end
+        isLoopTargetRunning = false
+    end)
+end
+
+-- Sequential Fling All
+local isFlingAllRunning = false
+local function StartFlingAll(isLoop)
+    if isFlingAllRunning then return end
+    isFlingAllRunning = true
+
+    task.spawn(function()
+        repeat
+            local targets = {}
+            for _, p in ipairs(Players:GetPlayers()) do
+                if p ~= LP and IsAlive(p) then
+                    table.insert(targets, p)
+                end
+            end
+
+            for _, target in ipairs(targets) do
+                if isLoop and not State.loopFlingAll then break end
+                if IsAlive(target) and IsAlive(LP) then
+                    ExecuteFling(target)
+                    task.wait(0.15)
+                end
+            end
+
+            if isLoop then
+                task.wait(0.25)
+            end
+        until not isLoop or not State.loopFlingAll
+
+        isFlingAllRunning = false
+    end)
+end
+
+-- ==========================================
+-- OVERDRIVE H UI ELEMENTS
+-- ==========================================
+flingSection:AddLabel("Fling UI • 0.5 Stud Prediction")
+
+flingSection:AddTextBox("Target Username", function(text)
+    State.targetInput = text or ""
+end)
+
+flingSection:AddPlayerDropdown("Select Target Player", function(player)
+    State.selectedDropdownPlayer = player
+    if player then
+        shared.Notify("Selected target: " .. player.DisplayName, 2)
+    end
+end)
+
+flingSection:AddButton("Fling Now", function()
+    local target = ResolveTarget()
+    if not target then
+        shared.Notify("Target player not found.", 2)
+        return
+    end
+    shared.Notify("Flinging " .. target.DisplayName .. "...", 2)
+    task.spawn(function()
+        ExecuteFling(target)
+    end)
+end)
+
+flingSection:AddToggle("Loop Fling Target", function(state)
+    State.loopFlingTarget = state
+    if state then
+        local target = ResolveTarget()
+        shared.Notify("Loop Fling Target: ON" .. (target and (" (" .. target.DisplayName .. ")") or ""), 2)
+        StartLoopFlingTarget()
+    else
+        shared.Notify("Loop Fling Target: OFF", 2)
+    end
+end)
+
+flingSection:AddButton("Fling Murderer", function()
+    local mur = GetMurderer()
+    if not mur then
+        shared.Notify("No Murderer found.", 2)
+        return
+    end
+    shared.Notify("Flinging Murderer: " .. mur.DisplayName, 2)
+    task.spawn(function()
+        ExecuteFling(mur)
+    end)
+end)
+
+flingSection:AddButton("Fling Sheriff", function()
+    local sher = GetSheriff()
+    if not sher then
+        shared.Notify("No Sheriff found.", 2)
+        return
+    end
+    shared.Notify("Flinging Sheriff: " .. sher.DisplayName, 2)
+    task.spawn(function()
+        ExecuteFling(sher)
+    end)
+end)
+
+flingSection:AddButton("Fling All", function()
+    shared.Notify("Flinging all players sequentially...", 2)
+    StartFlingAll(false)
+end)
+
+flingSection:AddToggle("Loop Fling All", function(state)
+    State.loopFlingAll = state
+    if state then
+        shared.Notify("Loop Fling All: ON", 2)
+        StartFlingAll(true)
+    else
+        shared.Notify("Loop Fling All: OFF", 2)
+    end
+end)
