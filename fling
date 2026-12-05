@@ -1,3 +1,8 @@
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
 local LP = Players.LocalPlayer
 local shared = odh_shared_plugins
 
@@ -7,8 +12,8 @@ if not shared then
 end
 
 -- Create Tab & Section
-local flingTab = shared.CreateTab("Fling ", "/axioriasolver/testplugin/refs/heads/main/icon")
-local flingSection = flingTab:AddSection("Fling uwu")
+local flingTab = shared.CreateTab("Fling UI", "/axioriasolver/testplugin/refs/heads/main/icon")
+local flingSection = flingTab:AddSection("Fling UI", "0.5 STUD PREDICTION")
 
 -- State & Config
 local State = {
@@ -288,7 +293,7 @@ end
 -- ==========================================
 -- OVERDRIVE H UI ELEMENTS
 -- ==========================================
-flingSection:AddLabel("Fling uwu")
+flingSection:AddLabel("Fling prolly")
 
 flingSection:AddTextBox("Target Username", function(text)
     State.targetInput = text or ""
