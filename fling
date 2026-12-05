@@ -12,7 +12,7 @@ end
 
 -- Create Tab & Section
 local flingTab = shared.CreateTab("Fling UI", "/axioriasolver/testplugin/refs/heads/main/icon")
-local flingSection = flingTab:AddSection("Fling UI", "0.5 STUD PREDICTION")
+local flingSection = flingTab:AddSection("Fling")
 
 -- State & Config
 local State = {
@@ -124,7 +124,6 @@ local function GetSheriff()
     return nil
 end
 
--- Core Fling Engine (0.5 Stud Prediction)
 local function ExecuteFling(targetPlr)
     if not targetPlr or targetPlr == LP or not IsAlive(targetPlr) then return false end
     if not IsAlive(LP) then return false end
@@ -287,12 +286,8 @@ local function StartFlingAll(isLoop)
 
         isFlingAllRunning = false
     end)
-end
 
--- ==========================================
--- OVERDRIVE H UI ELEMENTS
--- ==========================================
-flingSection:AddLabel("Fling UI • 0.5 Stud Prediction")
+flingSection:AddLabel("Fling")
 
 flingSection:AddTextBox("Target Username", function(text)
     State.targetInput = text or ""
