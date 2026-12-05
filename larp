@@ -15,8 +15,10 @@ local utilitySection = tab:AddSection("Utilities", "RESTORE YOUR AVATAR")
 local state = {headless=false, korblox=false, face=false, clearFace=false, aura=nil, material=nil, accessories={}}
 local restore = {headless=nil, korblox=nil}
 local FACE_ASSET_ID = 494291269
-local FACE_TAG = "CosmeticFace"
+local FACE_TAG = "Larp_CosmeticFace"
 local characterConnection
+local toggleControls = {}
+local faceTransparency = setmetatable({}, {__mode="k"})
 
 local accessoryIds = {
     {1365767,"Valkyrie Helm"},{1125510,"The Void Star"},{1285307,"Sparkle Time Fedora"},
@@ -86,7 +88,7 @@ end
 local function applyKorblox(char)
     local hum = getHumanoid(char)
     if not hum then return nil end
-    local data = {rig=hum.RigType == Enum.HumanoidRigType.R15 and "R15" or "R6", locks={}, wraps={}, extras={}}
+    local data = {rig=hum.RigType == Enum.HumanoidRigType.R15 and "R15" or "R6", locks={}, wraps={}, removed={}, extras={}}
     if data.rig == "R15" then
         local upper = char:WaitForChild("RightUpperLeg", 8)
         local lower = char:WaitForChild("RightLowerLeg", 8)
@@ -96,7 +98,8 @@ local function applyKorblox(char)
             table.insert(data.locks, lockTransparency(part))
             for _, child in ipairs(part:GetChildren()) do
                 if child:IsA("SurfaceAppearance") or child:IsA("WrapTarget") then
-                    child:Destroy()
+                    table.insert(data.removed, {obj=child, parent=child.Parent})
+                    child.Parent = nil
                 elseif child:IsA("WrapLayer") then
                     table.insert(data.wraps, {obj=child, value=child.Enabled})
                     child.Enabled = false
@@ -123,10 +126,16 @@ local function applyKorblox(char)
         local leg = char:WaitForChild("Right Leg", 8)
         if not leg then return nil end
         for _, child in ipairs(char:GetChildren()) do
-            if child:IsA("CharacterMesh") and child.BodyPart == Enum.BodyPart.RightLeg then child:Destroy() end
+            if child:IsA("CharacterMesh") and child.BodyPart == Enum.BodyPart.RightLeg then
+                table.insert(data.removed, {obj=child, parent=child.Parent})
+                child.Parent = nil
+            end
         end
         for _, child in ipairs(leg:GetChildren()) do
-            if child:IsA("SpecialMesh") or child:IsA("CharacterMesh") or child:IsA("SurfaceAppearance") or child:IsA("WrapTarget") then child:Destroy() end
+            if child:IsA("SpecialMesh") or child:IsA("CharacterMesh") or child:IsA("SurfaceAppearance") or child:IsA("WrapTarget") then
+                table.insert(data.removed, {obj=child, parent=child.Parent})
+                child.Parent = nil
+            end
         end
         local mesh = Instance.new("SpecialMesh")
         mesh.MeshType = Enum.MeshType.FileMesh
@@ -142,6 +151,7 @@ local function removeKorblox(char, data)
     for _, obj in ipairs(data.extras) do if obj and obj.Parent then obj:Destroy() end end
     for _, item in ipairs(data.locks) do unlockTransparency(item) end
     for _, item in ipairs(data.wraps) do if item.obj and item.obj.Parent then item.obj.Enabled = item.value end end
+    for _, item in ipairs(data.removed) do if item.obj then pcall(function() item.obj.Parent = item.parent end) end end
 end
 
 local function loadAsset(id)
@@ -177,7 +187,15 @@ local function setClearFace(char, enabled)
     local head = char and char:FindFirstChild("Head")
     if not head then return end
     for _, decal in ipairs(head:GetChildren()) do
-        if decal:IsA("Decal") and decal.Name ~= FACE_TAG then decal.Transparency = enabled and 1 or 0 end
+        if decal:IsA("Decal") and decal.Name ~= FACE_TAG then
+            if enabled then
+                if faceTransparency[decal] == nil then faceTransparency[decal] = decal.Transparency end
+                decal.Transparency = 1
+            elseif faceTransparency[decal] ~= nil then
+                decal.Transparency = faceTransparency[decal]
+                faceTransparency[decal] = nil
+            end
+        end
     end
 end
 local function getRoot(char)
@@ -186,7 +204,7 @@ end
 local function clearAura(char)
     if not char then return end
     for _, obj in ipairs(char:GetDescendants()) do
-        if obj.Name:sub(1, #"AW_FE_Aura_") == "AW_FE_Aura_" then obj:Destroy() end
+        if obj.Name:sub(1, #"Larp_Aura_") == "Larp_Aura_" then obj:Destroy() end
     end
 end
 local function setAura(char, kind)
@@ -195,7 +213,7 @@ local function setAura(char, kind)
     local root = getRoot(char)
     if not root then return end
     local emitter = Instance.new("ParticleEmitter")
-    emitter.Name = "FE_Aura_" .. kind
+    emitter.Name = "Larp_Aura_" .. kind
     emitter.LightEmission, emitter.LightInfluence = 0.8, 0
     emitter.Lifetime = NumberRange.new(0.6, 1.3)
     emitter.Speed = NumberRange.new(1, 4)
@@ -229,7 +247,7 @@ local function setAura(char, kind)
     end
     emitter.Parent = root
     local light = Instance.new("PointLight")
-    light.Name = "FE_Aura_Light"
+    light.Name = "Larp_Aura_Light"
     light.Range, light.Brightness = 10, 1.2
     light.Color = kind == "Fire" and Color3.fromRGB(255,130,40)
         or kind == "Lightning" and Color3.fromRGB(120,220,255)
@@ -261,10 +279,10 @@ end
 
 local function addAccessory(char, id)
     if not char or not char.Parent then return end
-    local tag = "FE_Acc_" .. tostring(id)
+    local tag = "Larp_Acc_" .. tostring(id)
     if char:FindFirstChild(tag, true) then return end
     local asset = loadAsset(id)
-    if not asset then warn("[AppleWare FE] Could not load catalog item " .. tostring(id)); return end
+    if not asset then warn("[Larp] Could not load catalog item " .. tostring(id)); return end
     local source = asset:IsA("Accessory") and asset or asset:FindFirstChildWhichIsA("Accessory", true)
     local clone = source and source:Clone() or nil
     if not clone and (asset:IsA("Model") or asset:IsA("Folder")) then clone = asset:Clone() end
@@ -289,14 +307,30 @@ local function addAccessory(char, id)
         clone.Parent = char
         local targetPart = char:FindFirstChild("Head") or char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso")
         if not targetPart or not targetPart:IsA("BasePart") then clone:Destroy(); return end
+        local targetAttachment, handleAttachment
+        for _, attachment in ipairs(targetPart:GetChildren()) do
+            if attachment:IsA("Attachment") then
+                local match = handle:FindFirstChild(attachment.Name)
+                if match and match:IsA("Attachment") then
+                    targetAttachment, handleAttachment = attachment, match
+                    break
+                end
+            end
+        end
         local weld = Instance.new("Weld")
-        weld.Name, weld.Part0, weld.Part1 = "AW_FE_CosmeticWeld", targetPart, handle
-        weld.C0, weld.C1 = CFrame.new(0, 0.6, 0), CFrame.new()
+        weld.Name, weld.Part0, weld.Part1 = "Larp_CosmeticWeld", targetPart, handle
+        if targetAttachment and handleAttachment then
+            weld.C0 = targetAttachment.CFrame
+            weld.C1 = handleAttachment.CFrame
+        else
+            weld.C0 = CFrame.new()
+            weld.C1 = CFrame.new()
+        end
         weld.Parent = handle
     end
 end
 local function removeAccessory(char, id)
-    local obj = char and char:FindFirstChild("AW_FE_Acc_" .. tostring(id), true)
+    local obj = char and char:FindFirstChild("Larp_Acc_" .. tostring(id), true)
     if obj then obj:Destroy() end
 end
 
@@ -331,30 +365,36 @@ local function toggleKorblox(on)
     end
 end
 
-bodySection:AddToggle("Headless", function(on) toggleHeadless(on) end)
-bodySection:AddToggle("Korblox Right Leg", function(on) toggleKorblox(on) end)
-bodySection:AddToggle("Super Super Happy Face", function(on)
+local function addToggle(section, name, callback)
+    local control = section:AddToggle(name, callback)
+    table.insert(toggleControls, control)
+    return control
+end
+
+addToggle(bodySection, "Headless", function(on) toggleHeadless(on) end)
+addToggle(bodySection, "Korblox Right Leg", function(on) toggleKorblox(on) end)
+addToggle(bodySection, "Super Super Happy Face", function(on)
     state.face = on == true
     if getCharacter() then setFace(getCharacter(), state.face) end
 end)
-bodySection:AddToggle("Hide Default Face", function(on)
+addToggle(bodySection, "Hide Default Face", function(on)
     state.clearFace = on == true
     if getCharacter() then setClearFace(getCharacter(), state.clearFace) end
 end)
 
-auraSection:AddToggle("Fire Aura", function(on) state.aura = on and "Fire" or nil; if getCharacter() then setAura(getCharacter(), state.aura) end end)
-auraSection:AddToggle("Lightning Aura", function(on) state.aura = on and "Lightning" or nil; if getCharacter() then setAura(getCharacter(), state.aura) end end)
-auraSection:AddToggle("Smoke Aura", function(on) state.aura = on and "Smoke" or nil; if getCharacter() then setAura(getCharacter(), state.aura) end end)
-auraSection:AddToggle("Sparkles Aura", function(on) state.aura = on and "Sparkles" or nil; if getCharacter() then setAura(getCharacter(), state.aura) end end)
-auraSection:AddToggle("Rainbow Aura", function(on) state.aura = on and "Rainbow" or nil; if getCharacter() then setAura(getCharacter(), state.aura) end end)
-auraSection:AddToggle("ForceField Material", function(on) state.material = on and "ForceField" or nil; if getCharacter() then setMaterial(getCharacter(), state.material) end end)
-auraSection:AddToggle("Gold Material", function(on) state.material = on and "Gold" or nil; if getCharacter() then setMaterial(getCharacter(), state.material) end end)
-auraSection:AddToggle("Ice Material", function(on) state.material = on and "Ice" or nil; if getCharacter() then setMaterial(getCharacter(), state.material) end end)
-auraSection:AddToggle("Neon Material", function(on) state.material = on and "Neon" or nil; if getCharacter() then setMaterial(getCharacter(), state.material) end end)
+addToggle(auraSection, "Fire Aura", function(on) state.aura = on and "Fire" or nil; if getCharacter() then setAura(getCharacter(), state.aura) end end)
+addToggle(auraSection, "Lightning Aura", function(on) state.aura = on and "Lightning" or nil; if getCharacter() then setAura(getCharacter(), state.aura) end end)
+addToggle(auraSection, "Smoke Aura", function(on) state.aura = on and "Smoke" or nil; if getCharacter() then setAura(getCharacter(), state.aura) end end)
+addToggle(auraSection, "Sparkles Aura", function(on) state.aura = on and "Sparkles" or nil; if getCharacter() then setAura(getCharacter(), state.aura) end end)
+addToggle(auraSection, "Rainbow Aura", function(on) state.aura = on and "Rainbow" or nil; if getCharacter() then setAura(getCharacter(), state.aura) end end)
+addToggle(auraSection, "ForceField Material", function(on) state.material = on and "ForceField" or nil; if getCharacter() then setMaterial(getCharacter(), state.material) end end)
+addToggle(auraSection, "Gold Material", function(on) state.material = on and "Gold" or nil; if getCharacter() then setMaterial(getCharacter(), state.material) end end)
+addToggle(auraSection, "Ice Material", function(on) state.material = on and "Ice" or nil; if getCharacter() then setMaterial(getCharacter(), state.material) end end)
+addToggle(auraSection, "Neon Material", function(on) state.material = on and "Neon" or nil; if getCharacter() then setMaterial(getCharacter(), state.material) end end)
 
 for _, entry in ipairs(accessoryIds) do
     local assetId, itemName = entry[1], entry[2]
-    accessorySection:AddToggle(itemName, function(on)
+    addToggle(accessorySection, itemName, function(on)
         state.accessories[assetId] = on == true
         local char = getCharacter()
         if char then
@@ -364,20 +404,25 @@ for _, entry in ipairs(accessoryIds) do
     end)
 end
 
-utilitySection:AddButton("Restore Appearance", function()
+utilitySection:AddButton("Reset Cosmetics to Normal", function()
+    -- Switch every visible toggle off; callbacks perform their own cleanup.
+    for _, control in ipairs(toggleControls) do
+        if control and control.Set then pcall(function() control:Set(false) end) end
+    end
     local char = getCharacter()
-    if not char then return end
     state.headless, state.korblox, state.face, state.clearFace = false, false, false, false
     state.aura, state.material = nil, nil
-    if restore.headless then removeHeadless(restore.headless); restore.headless = nil end
-    if restore.korblox then removeKorblox(char, restore.korblox); restore.korblox = nil end
-    setFace(char, false)
-    setClearFace(char, false)
-    clearAura(char)
-    setMaterial(char, nil)
-    for id in pairs(state.accessories) do removeAccessory(char, id) end
+    if char then
+        if restore.headless then removeHeadless(restore.headless); restore.headless = nil end
+        if restore.korblox then removeKorblox(char, restore.korblox); restore.korblox = nil end
+        setFace(char, false)
+        setClearFace(char, false)
+        clearAura(char)
+        setMaterial(char, nil)
+        for id in pairs(state.accessories) do removeAccessory(char, id) end
+    end
     state.accessories = {}
-    notify("FE appearance restored")
+    notify("Larp cosmetics reset to normal")
 end)
 
 if characterConnection then characterConnection:Disconnect() end
